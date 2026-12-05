@@ -146,7 +146,7 @@ export function LayoutControls() {
                               (resolvedThemeMode ?? "light") === "dark" ? preset.primary.dark : preset.primary.light,
                           }}
                         />
-                        {preset.label}
+                        {t(preset.label)}
                       </SelectItem>
                     ))}
                   </SelectGroup>
