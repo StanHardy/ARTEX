@@ -126,6 +126,64 @@ jobs:
           ./intercept ./llmpool ./llmrec ./mcphttp ./notify ./server ./sidequestion
           ./traffic ./traffic/rewrite
 
+  # The executor boundary is where the product's own privilege separation is
+  # proved, and those tests skip themselves unless the process is uid 0. The
+  # `go` job above runs as `runner`, so they have always skipped there. This job
+  # runs that selection, as root, in the Debian container the product ships on.
+  go-root:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.result != 'success' || needs.changes.outputs.go == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # go.mod pins 1.26.11; the image has no USER directive, so steps run as root.
+    container: golang:1.26.11-bookworm
+    # No database service: the only selected test that reads ARTEX_PG_DSN
+    # (server/isolation_root_linux_test.go:58) logs and skips that branch when
+    # unset (`if t.DSN != ""`, server/isolation_unix.go:188), so the self-test
+    # against a real server as the executor is not exercised here. Its
+    # components still run in the `go` job (TestConnectWithoutPasswordRealPG,
+    # TestIsolationSpecUsesTheDSNHosts); detection has a fake-server test here.
+    # A container job defaults to sh, and this job uses bash for pipefail.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: setup
+        # TestExecutorCustomToolAsRoot and TestExecPythonScriptDirAsRoot fail,
+        # not skip, without a Python; the golang image ships none. No passwd
+        # entry is created: the drop is numeric and nothing here looks one up.
+        run: |
+          test "$(id -u)" = 0
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3 >/dev/null
+      - name: root-gated tests
+        # Select by guard and by the ...AsRoot name, not by file name: several
+        # files named *_root_test.go test os.Root confinement and need no root,
+        # while a guard can sit in a fixture defined in another file
+        # (filetools_identity_scope_root_linux_test.go). A guard worded
+        # differently still needs adding to the pattern; the floor only catches
+        # a selection that shrinks.
+        run: |
+          set -euo pipefail
+          files=$( { git grep -lE 'Geteuid\(\) *!= *0|Getuid\(\) *!= *0|needs root|needs a root process|newExecRootFixture\(' -- '*_test.go'
+                      git grep -lE '^func Test[A-Za-z0-9_]+AsRoot' -- '*_test.go'; } | sort -u)
+          pkgs=$(xargs -n1 dirname <<<"$files" | sort -u | sed 's|^|./|')
+          names=$(grep -hoE '^func (Test[A-Za-z0-9_]+)' $files | awk '{print $2}' | sort -u)
+          selected=$(printf '%s\n' "$names" | wc -l)
+          test "$selected" -ge 55 || { echo "only $selected root-gated tests found"; exit 1; }
+          echo "running $selected tests from $(wc -l <<<"$files") files: $pkgs"
+          go test -count=1 -timeout 8m -v \
+            -run "^($(printf '%s\n' "$names" | paste -sd'|'))$" $pkgs \
+            | tee /tmp/root.log
+          passed=$(grep -c '^--- PASS' /tmp/root.log || true)
+          echo "passed=$passed skipped=$(grep -c '^--- SKIP' /tmp/root.log || true)"
+          grep -- '^--- SKIP' /tmp/root.log || true
+          # Three skips by design (the nnp child helper, the "cannot switch
+          # identity" test on a root process, and a tmpfs fixture without
+          # CAP_SYS_ADMIN); the fourth slot is slack.
+          test "$passed" -ge $((selected - 4)) || { echo "only $passed of $selected ran"; exit 1; }
+
   # The go job above tests the version go.mod pins. A newer Go can break the
   # suite without any change to this repository: Go 1.27's compress/flate
   # started emitting a stored block for a 60-byte input, which made
