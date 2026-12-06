@@ -127,13 +127,7 @@ if want_go; then
   fi
 
   if [ "$FULL" -eq 1 ]; then
-    # Keep in step with the go test -race step in .github/workflows/ci.yml.
-    RACE_PKGS=(
-      ./agent ./archivestore ./cmd/artex ./config ./db ./evidence ./guard
-      ./intercept ./llmpool ./llmrec ./mcphttp ./notify ./server
-      ./sidequestion ./traffic ./traffic/rewrite
-    )
-    run_step "go test -race -p 1" go test -race -p 1 "${RACE_PKGS[@]}"
+    run_step "go test -race -p 1" scripts/race-tests.sh
   fi
 fi
 
@@ -166,7 +160,7 @@ if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
       reset-password.sh scripts/extract-changelog-section.sh \
       scripts/test-extract-changelog-section.sh .github/scripts/bot.sh \
       scripts/test-bot-context.sh scripts/test-docker-sock.sh \
-      scripts/root-gated-tests.sh
+      scripts/root-gated-tests.sh scripts/race-tests.sh
   else
     printf 'note: shellcheck is not installed; skipping the shellcheck step\n'
   fi
