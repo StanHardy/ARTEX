@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/verify.sh [--full] [--security] [--go-only] [--web-only] [--keep-going]
 #
-#   --full       also run `go test -race` (the CI package list, on its own database) and the web static build
+#   --full       also run `go test -race` (the CI package list, on a database of its own when ARTEX_PG_DSN is set) and the web static build
 #   --security   run `govulncheck ./...` (requires govulncheck in PATH)
 #   --go-only    run only the Go checks
 #   --web-only   run only the web checks
@@ -94,7 +94,7 @@ if want_go; then
   fi
 
   if [ -z "${ARTEX_PG_DSN:-}" ]; then
-    printf 'note: ARTEX_PG_DSN is unset; PostgreSQL-dependent tests will skip themselves\n'
+    printf 'note: ARTEX_PG_DSN is unset; database tests use ARTEX_PG_* or the config file when set (--full then shares that database with the race run) and skip themselves otherwise\n'
   fi
 
   check_gofmt() {
@@ -126,39 +126,8 @@ if want_go; then
     run_step "govulncheck" govulncheck ./...
   fi
 
-  # The CI race step runs against a database of its own (artextest_race): the
-  # plain run above leaves rows behind and the db tests are not idempotent
-  # across runs (duplicate llm_profiles names). Derive the same here by
-  # suffixing the DSN's database name; package TestMains add their own suffix
-  # below it.
-  race_dsn() {
-    local dsn="$1" base tail
-    dsn=${dsn#"${dsn%%[![:space:]]*}"}
-    dsn=${dsn%"${dsn##*[![:space:]]}"}
-    case "$dsn" in
-      *://*) ;;
-      *) return 1 ;;
-    esac
-    base=${dsn%%[?#]*}
-    tail=${dsn#"$base"}
-    case "$base" in
-      */) return 1 ;;
-    esac
-    case "${base#*://}" in
-      */*) ;;
-      *) return 1 ;;
-    esac
-    printf '%s_race%s\n' "$base" "$tail"
-  }
-
   if [ "$FULL" -eq 1 ]; then
-    race_step=(scripts/race-tests.sh)
-    if race=$(race_dsn "${ARTEX_PG_DSN:-}"); then
-      race_step=(env ARTEX_PG_DSN="$race" scripts/race-tests.sh)
-    elif [ -n "${ARTEX_PG_DSN:-}" ]; then
-      printf 'note: could not derive a separate database from ARTEX_PG_DSN; the race step uses it as is\n'
-    fi
-    run_step "go test -race -p 1" "${race_step[@]}"
+    run_step "go test -race -p 1" scripts/race-tests.sh
   fi
 fi
 

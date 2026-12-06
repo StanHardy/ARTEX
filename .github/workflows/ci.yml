@@ -113,12 +113,8 @@ jobs:
           psql "$SQL_DSN" -X -v ON_ERROR_STOP=1 -f scripts/sql/20261115-task-query-indexes.sql
           psql "$SQL_DSN" -X -v ON_ERROR_STOP=1 -f scripts/sql/20261115-task-query-indexes.rollback.sql
       - name: go test -race
-        # The package list and the serial -p 1 flag live in
-        # scripts/race-tests.sh, which scripts/verify.sh --full also runs.
-        # Its own database: the plain run above leaves rows behind and the db tests
-        # are not idempotent across runs (duplicate llm_profiles names).
-        env:
-          ARTEX_PG_DSN: postgres://artex:testpass@localhost:5432/artextest_race?sslmode=disable
+        # The package list, the serial -p 1 flag and the separate _race database
+        # live in scripts/race-tests.sh, which scripts/verify.sh --full also runs.
         run: scripts/race-tests.sh
 
   # The executor boundary is where the product's own privilege separation is
