@@ -10,6 +10,13 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# Run one at a time: a manual dispatch queues behind the nightly run instead of
+# building the same images concurrently. Each job gets its own runner and Docker
+# daemon, so this is resource hygiene, not shared state.
+concurrency:
+  group: isolation
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
