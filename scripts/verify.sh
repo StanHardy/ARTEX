@@ -94,7 +94,7 @@ if want_go; then
   fi
 
   if [ -z "${ARTEX_PG_DSN:-}" ]; then
-    printf 'note: ARTEX_PG_DSN is unset; database tests use ARTEX_PG_* or the config file when set (--full gives a URL config a separate race database) and skip themselves otherwise\n'
+    printf 'note: ARTEX_PG_DSN is unset; database tests use ARTEX_PG_* or ARTEX_CONFIG when set and skip themselves otherwise\n'
   fi
 
   check_gofmt() {

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // isolate clears every database source so a test sees only what it sets.
@@ -36,6 +38,15 @@ func database(t *testing.T, dsn string) string {
 		t.Fatalf("parse %q: %v", dsn, err)
 	}
 	return u.Path
+}
+
+func effectiveDatabase(t *testing.T, dsn string) string {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("pgx parse %q: %v", dsn, err)
+	}
+	return cfg.Database
 }
 
 func TestResolveNoDatabase(t *testing.T) {
@@ -132,6 +143,59 @@ func TestResolveConfigDSNWithoutDatabase(t *testing.T) {
 	}
 	if want := "postgres://u@cfg.example:5432/u?sslmode=disable"; got != want {
 		t.Fatalf("resolve() = %q, want %q", got, want)
+	}
+}
+
+func TestResolveQueryDatabaseAliases(t *testing.T) {
+	cases := []struct {
+		name string
+		dsn  string
+		want string
+	}{
+		{"dbname", "postgres://u@h:5432/plain?dbname=artextest&sslmode=disable", "artextest"},
+		{"database", "postgres://u@h:5432/plain?database=artextest&sslmode=disable", "artextest"},
+		{"empty dbname", "postgres://u@h:5432/plain?dbname=&sslmode=disable", "u"},
+		{"duplicate dbname", "postgres://u@h:5432/plain?dbname=a&dbname=b&sslmode=disable", "a"},
+		{"uppercase is not an alias", "postgres://u@h:5432/plain?DBNAME=artextest&sslmode=disable", "plain"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			isolate(t)
+			t.Setenv("ARTEX_PG_DSN", tc.dsn)
+			got, err := resolve()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if db := effectiveDatabase(t, got); db != tc.want {
+				t.Fatalf("resolved %q -> database %q, want %q", got, db, tc.want)
+			}
+			u, err := url.Parse(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			if _, ok := q["dbname"]; ok {
+				t.Fatalf("dbname alias left in %q", got)
+			}
+			if _, ok := q["database"]; ok {
+				t.Fatalf("database alias left in %q", got)
+			}
+		})
+	}
+}
+
+func TestResolveConfigDSNQueryAlias(t *testing.T) {
+	isolate(t)
+	t.Setenv("ARTEX_CONFIG", writeConfig(t, `{"database":{"dsn":"postgres://u@cfg.example:5432/plain?database=artextest&sslmode=verify-full"}}`))
+	got, err := resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db := effectiveDatabase(t, got); db != "artextest" {
+		t.Fatalf("resolved %q -> database %q, want artestest", got, db)
+	}
+	if path := database(t, got); path != "/artextest" {
+		t.Fatalf("path = %q in %q, want /artextest", path, got)
 	}
 }
 

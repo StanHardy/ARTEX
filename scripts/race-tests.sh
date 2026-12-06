@@ -45,17 +45,15 @@ race_dsn() {
   printf '%s_race%s\n' "$base" "$tail"
 }
 
-# Resolve the DSN the application would use. ARTEX_PG_DSN is taken as is;
-# otherwise scripts/pgdsn asks the config package for the ARTEX_PG_* or
-# config-file DSN. That lookup runs from the repository root, so a root
-# config.json counts for this run; package tests only see a config file through
-# ARTEX_CONFIG. The _race rebase below stays the only rewriting rule.
-base=${ARTEX_PG_DSN:-}
-if [ -z "${base//[[:space:]]/}" ]; then
-  if ! base=$(go run ./scripts/pgdsn); then
-    printf 'error: could not resolve the configured database; refusing to run the race tests unisolated\n' >&2
-    exit 1
-  fi
+# Resolve the DSN the application would use and make its database name
+# explicit: scripts/pgdsn reads ARTEX_PG_DSN, ARTEX_PG_* or the config file,
+# including a URL that names the database in ?dbname= or ?database=. That lookup
+# runs from the repository root, so a root config.json counts for this run;
+# package tests only see a config file through ARTEX_CONFIG. The _race rebase
+# below stays the only rewriting rule.
+if ! base=$(go run ./scripts/pgdsn); then
+  printf 'error: could not resolve the configured database; refusing to run the race tests unisolated\n' >&2
+  exit 1
 fi
 if [ -n "$base" ]; then
   if race=$(race_dsn "$base"); then

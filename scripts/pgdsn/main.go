@@ -67,12 +67,17 @@ func databaseConfigured() bool {
 	return strings.TrimSpace(d.DSN) != "" || d.Host != "" || d.DBName != "" || d.User != ""
 }
 
-// explicitDatabase names the database when the DSN leaves it implicit (pgx and
-// PostgreSQL default it to the user), so the runner's _race suffix has a name
-// to rewrite. Non-URL DSNs are returned unchanged.
+// explicitDatabase makes the database pgx actually connects to the URL path,
+// so the runner's _race suffix is authoritative. pgx lets ?dbname= and
+// ?database= override the path (and defaults an omitted name to the user), so
+// those are folded in and removed; other parameters are left alone. Non-URL
+// DSNs are returned unchanged.
 func explicitDatabase(dsn string) string {
+	if !strings.Contains(dsn, "://") {
+		return dsn
+	}
 	u, err := url.Parse(dsn)
-	if err != nil || (u.Path != "" && u.Path != "/") {
+	if err != nil {
 		return dsn
 	}
 	cfg, err := pgx.ParseConfig(dsn)
@@ -81,11 +86,18 @@ func explicitDatabase(dsn string) string {
 	}
 	db := cfg.Database
 	if db == "" {
+		// PostgreSQL defaults an omitted database to the user name.
 		db = cfg.User
 	}
 	if db == "" {
 		return dsn
 	}
+	q := u.Query()
+	for _, key := range []string{"dbname", "database"} {
+		q.Del(key)
+	}
+	u.RawQuery = q.Encode()
 	u.Path = "/" + db
+	u.RawPath = ""
 	return u.String()
 }
