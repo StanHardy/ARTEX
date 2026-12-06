@@ -116,6 +116,11 @@ if want_go; then
   run_step "go vet" go vet ./...
   run_step "go test -p 1" go test -p 1 ./...
 
+  # The go-root job runs the root-gated tests as uid 0. Its selection lives in
+  # scripts/root-gated-tests.sh so it cannot drift from this check.
+  run_step "root-gated selection" bash -c 'scripts/root-gated-tests.sh --list >/dev/null'
+  printf 'note: root-gated tests need uid 0; run scripts/root-gated-tests.sh as root to execute them\n'
+
   if [ "$SECURITY" -eq 1 ]; then
     require_cmd govulncheck
     run_step "govulncheck" govulncheck ./...
@@ -159,7 +164,8 @@ if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
       install.sh update.sh start.sh scripts/backup.sh scripts/verify.sh \
       reset-password.sh scripts/extract-changelog-section.sh \
       scripts/test-extract-changelog-section.sh .github/scripts/bot.sh \
-      scripts/test-bot-context.sh scripts/test-docker-sock.sh
+      scripts/test-bot-context.sh scripts/test-docker-sock.sh \
+      scripts/root-gated-tests.sh
   else
     printf 'note: shellcheck is not installed; skipping the shellcheck step\n'
   fi

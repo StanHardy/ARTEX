@@ -143,10 +143,6 @@ jobs:
     # against a real server as the executor is not exercised here. Its
     # components still run in the `go` job (TestConnectWithoutPasswordRealPG,
     # TestIsolationSpecUsesTheDSNHosts); detection has a fake-server test here.
-    # A container job defaults to sh, and this job uses bash for pipefail.
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: setup
@@ -158,31 +154,10 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends python3 >/dev/null
       - name: root-gated tests
-        # Select by guard and by the ...AsRoot name, not by file name: several
-        # files named *_root_test.go test os.Root confinement and need no root,
-        # while a guard can sit in a fixture defined in another file
-        # (filetools_identity_scope_root_linux_test.go). A guard worded
-        # differently still needs adding to the pattern; the floor only catches
-        # a selection that shrinks.
-        run: |
-          set -euo pipefail
-          files=$( { git grep -lE 'Geteuid\(\) *!= *0|Getuid\(\) *!= *0|needs root|needs a root process|newExecRootFixture\(' -- '*_test.go'
-                      git grep -lE '^func Test[A-Za-z0-9_]+AsRoot' -- '*_test.go'; } | sort -u)
-          pkgs=$(xargs -n1 dirname <<<"$files" | sort -u | sed 's|^|./|')
-          names=$(grep -hoE '^func (Test[A-Za-z0-9_]+)' $files | awk '{print $2}' | sort -u)
-          selected=$(printf '%s\n' "$names" | wc -l)
-          test "$selected" -ge 55 || { echo "only $selected root-gated tests found"; exit 1; }
-          echo "running $selected tests from $(wc -l <<<"$files") files: $pkgs"
-          go test -count=1 -timeout 8m -v \
-            -run "^($(printf '%s\n' "$names" | paste -sd'|'))$" $pkgs \
-            | tee /tmp/root.log
-          passed=$(grep -c '^--- PASS' /tmp/root.log || true)
-          echo "passed=$passed skipped=$(grep -c '^--- SKIP' /tmp/root.log || true)"
-          grep -- '^--- SKIP' /tmp/root.log || true
-          # Three skips by design (the nnp child helper, the "cannot switch
-          # identity" test on a root process, and a tmpfs fixture without
-          # CAP_SYS_ADMIN); the fourth slot is slack.
-          test "$passed" -ge $((selected - 4)) || { echo "only $passed of $selected ran"; exit 1; }
+        # The selection (runtime guards plus the ...AsRoot name), its floors and
+        # the run itself live in scripts/root-gated-tests.sh, which
+        # scripts/verify.sh also calls.
+        run: scripts/root-gated-tests.sh
 
   # The go job above tests the version go.mod pins. A newer Go can break the
   # suite without any change to this repository: Go 1.27's compress/flate
@@ -252,7 +227,7 @@ jobs:
       # shellcheck is preinstalled on the ubuntu runners. -S warning: the scripts
       # currently have only info-level notes (intentional A && B || C chains in
       # update.sh, an unquoted glob in backup.sh's prune), so fail on warnings.
-      - run: shellcheck -S warning install.sh update.sh start.sh scripts/backup.sh scripts/verify.sh reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-start-sh.sh
+      - run: shellcheck -S warning install.sh update.sh start.sh scripts/backup.sh scripts/verify.sh reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-start-sh.sh scripts/root-gated-tests.sh
       - run: bash scripts/test-extract-changelog-section.sh
       # start.sh is the Docker ENTRYPOINT and runs under dash there, as /bin/sh does here.
       - run: bash scripts/test-start-sh.sh
