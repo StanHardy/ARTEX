@@ -95,8 +95,9 @@ Plan a short maintenance window for either rotation.
 - `GET /api/logs`, `GET /api/logs/stream` — live backend log sink; the UI shows it under
   **System → Logs**. The startup snapshot line is here too.
 - `scripts/verify.sh` — reproduces the CI checks locally (gofmt, build, vet, tests,
-  web type-check and unit tests, shellcheck, python checks). `--full` adds `-race` and
-  the web static build; `--go-only` / `--web-only` narrow the run.
+  web type-check and unit tests, shellcheck, python checks). `--full` adds `-race` on a
+  database of its own (when `ARTEX_PG_DSN` is set) and the web static build;
+  `--go-only` / `--web-only` narrow the run.
 - `./scripts/backup.sh --help` — backup options.
 
 When Postgres is not configured, database-dependent tests skip themselves; that is

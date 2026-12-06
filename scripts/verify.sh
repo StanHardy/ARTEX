@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/verify.sh [--full] [--security] [--go-only] [--web-only] [--keep-going]
 #
-#   --full       also run `go test -race` (the CI package list) and the web static build
+#   --full       also run `go test -race` (the CI package list, on its own database) and the web static build
 #   --security   run `govulncheck ./...` (requires govulncheck in PATH)
 #   --go-only    run only the Go checks
 #   --web-only   run only the web checks
@@ -132,14 +132,15 @@ if want_go; then
   # suffixing the DSN's database name; package TestMains add their own suffix
   # below it.
   race_dsn() {
-    local dsn="$1" base
+    local dsn="$1" base tail
     dsn=${dsn#"${dsn%%[![:space:]]*}"}
     dsn=${dsn%"${dsn##*[![:space:]]}"}
     case "$dsn" in
       *://*) ;;
       *) return 1 ;;
     esac
-    base=${dsn%%\?*}
+    base=${dsn%%[?#]*}
+    tail=${dsn#"$base"}
     case "$base" in
       */) return 1 ;;
     esac
@@ -147,11 +148,7 @@ if want_go; then
       */*) ;;
       *) return 1 ;;
     esac
-    if [ "$base" = "$dsn" ]; then
-      printf '%s_race\n' "$base"
-    else
-      printf '%s_race?%s\n' "$base" "${dsn#*\?}"
-    fi
+    printf '%s_race%s\n' "$base" "$tail"
   }
 
   if [ "$FULL" -eq 1 ]; then
