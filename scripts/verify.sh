@@ -133,6 +133,8 @@ if want_go; then
   # below it.
   race_dsn() {
     local dsn="$1" base
+    dsn=${dsn#"${dsn%%[![:space:]]*}"}
+    dsn=${dsn%"${dsn##*[![:space:]]}"}
     case "$dsn" in
       *://*) ;;
       *) return 1 ;;
