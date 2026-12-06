@@ -126,8 +126,40 @@ if want_go; then
     run_step "govulncheck" govulncheck ./...
   fi
 
+  # The CI race step runs against a database of its own (artextest_race): the
+  # plain run above leaves rows behind and the db tests are not idempotent
+  # across runs (duplicate llm_profiles names). Derive the same here by
+  # suffixing the DSN's database name; package TestMains add their own suffix
+  # below it.
+  race_dsn() {
+    local dsn="$1" base
+    case "$dsn" in
+      *://*) ;;
+      *) return 1 ;;
+    esac
+    base=${dsn%%\?*}
+    case "$base" in
+      */) return 1 ;;
+    esac
+    case "${base#*://}" in
+      */*) ;;
+      *) return 1 ;;
+    esac
+    if [ "$base" = "$dsn" ]; then
+      printf '%s_race\n' "$base"
+    else
+      printf '%s_race?%s\n' "$base" "${dsn#*\?}"
+    fi
+  }
+
   if [ "$FULL" -eq 1 ]; then
-    run_step "go test -race -p 1" scripts/race-tests.sh
+    race_step=(scripts/race-tests.sh)
+    if race=$(race_dsn "${ARTEX_PG_DSN:-}"); then
+      race_step=(env ARTEX_PG_DSN="$race" scripts/race-tests.sh)
+    elif [ -n "${ARTEX_PG_DSN:-}" ]; then
+      printf 'note: could not derive a separate database from ARTEX_PG_DSN; the race step uses it as is\n'
+    fi
+    run_step "go test -race -p 1" "${race_step[@]}"
   fi
 fi
 
