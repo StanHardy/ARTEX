@@ -127,8 +127,9 @@ if want_go; then
   fi
 
   if [ "$FULL" -eq 1 ]; then
+    # Keep in step with the go test -race step in .github/workflows/ci.yml.
     RACE_PKGS=(
-      ./agent ./cmd/artex ./config ./db ./evidence ./guard
+      ./agent ./archivestore ./cmd/artex ./config ./db ./evidence ./guard
       ./intercept ./llmpool ./llmrec ./mcphttp ./notify ./server
       ./sidequestion ./traffic ./traffic/rewrite
     )
