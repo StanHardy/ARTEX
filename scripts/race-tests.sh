@@ -46,11 +46,16 @@ race_dsn() {
 }
 
 # Resolve the DSN the application would use. ARTEX_PG_DSN is taken as is;
-# otherwise scripts/pgdsn.go asks the config package for the ARTEX_PG_* or
-# config-file DSN. The _race rebase below stays the only rewriting rule.
+# otherwise scripts/pgdsn asks the config package for the ARTEX_PG_* or
+# config-file DSN. That lookup runs from the repository root, so a root
+# config.json counts for this run; package tests only see a config file through
+# ARTEX_CONFIG. The _race rebase below stays the only rewriting rule.
 base=${ARTEX_PG_DSN:-}
 if [ -z "${base//[[:space:]]/}" ]; then
-  base=$(go run ./scripts/pgdsn) || base=
+  if ! base=$(go run ./scripts/pgdsn); then
+    printf 'error: could not resolve the configured database; refusing to run the race tests unisolated\n' >&2
+    exit 1
+  fi
 fi
 if [ -n "$base" ]; then
   if race=$(race_dsn "$base"); then
