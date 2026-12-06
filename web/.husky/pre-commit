@@ -1,3 +1,17 @@
+#!/usr/bin/env sh
+
+# Git runs hooks from the top of the working tree, so the web/ paths below need
+# an explicit anchor. Pin the worktree as well: in a linked worktree Git
+# exports GIT_DIR without GIT_WORK_TREE, and after the cd below it would
+# otherwise take web/ for the worktree root and stage paths against that.
+root_dir=$(CDPATH= cd "$(dirname "$0")/../.." && pwd) || exit 1
+web_dir="$root_dir/web"
+export GIT_WORK_TREE="$root_dir"
+
+cd "$web_dir" || exit 1
+
 npm run generate:presets
-git add src/lib/preferences/theme.ts
+
+git add -- src/lib/preferences/theme.ts
+
 npm exec -- lint-staged

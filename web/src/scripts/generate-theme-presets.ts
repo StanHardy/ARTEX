@@ -11,7 +11,7 @@
  * - During local development, run manually after adding any new theme preset:
  *     npm run generate:presets
  * - Ensure that each new CSS preset includes `label:` and `value:` comments.
- * - This generation step is currently automated using a Husky pre-push hook.
+ * - This generation step is currently automated using a Husky pre-commit hook.
  * - You may optionally integrate it directly into a build step if preferred.
  */
 
