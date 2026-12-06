@@ -119,7 +119,6 @@ jobs:
         # are not idempotent across runs (duplicate llm_profiles names).
         env:
           ARTEX_PG_DSN: postgres://artex:testpass@localhost:5432/artextest_race?sslmode=disable
-
         run: scripts/race-tests.sh
 
   # The executor boundary is where the product's own privilege separation is

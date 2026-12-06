@@ -18,32 +18,4 @@ RACE_PKGS=(
   ./sidequestion ./traffic ./traffic/rewrite
 )
 
-usage() {
-  cat <<'EOF'
-Usage:
-  scripts/race-tests.sh          run go test -race on the package list
-  scripts/race-tests.sh --list   print the package list, one per line
-  scripts/race-tests.sh -h       show this help
-EOF
-}
-
-list=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --list) list=1; shift ;;
-    -h|--help) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-  esac
-done
-
-if [ "$list" -eq 1 ]; then
-  printf '%s\n' "${RACE_PKGS[@]}"
-  exit 0
-fi
-
-if ! command -v go >/dev/null 2>&1; then
-  printf 'go is not in PATH\n' >&2
-  exit 127
-fi
-
 go test -race -p 1 "${RACE_PKGS[@]}"
