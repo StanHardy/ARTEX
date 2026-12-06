@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/verify.sh [--full] [--security] [--go-only] [--web-only] [--keep-going]
 #
-#   --full       also run `go test -race` (the CI package list, on a database of its own when ARTEX_PG_DSN is set) and the web static build
+#   --full       also run `go test -race` (the CI package list, on a database of its own) and the web static build
 #   --security   run `govulncheck ./...` (requires govulncheck in PATH)
 #   --go-only    run only the Go checks
 #   --web-only   run only the web checks
@@ -94,7 +94,7 @@ if want_go; then
   fi
 
   if [ -z "${ARTEX_PG_DSN:-}" ]; then
-    printf 'note: ARTEX_PG_DSN is unset; database tests use ARTEX_PG_* or the config file when set (--full then shares that database with the race run) and skip themselves otherwise\n'
+    printf 'note: ARTEX_PG_DSN is unset; database tests use ARTEX_PG_* or the config file when set (--full derives its race database from that) and skip themselves otherwise\n'
   fi
 
   check_gofmt() {

@@ -4,9 +4,10 @@
 # step in .github/workflows/ci.yml and scripts/verify.sh --full both run this
 # script, so the two cannot drift apart.
 #
-# The run gets a database of its own: the database name in ARTEX_PG_DSN is
-# suffixed with _race (artextest -> artextest_race) because the plain test run
-# leaves rows behind and the db tests are not idempotent across runs (duplicate
+# The run gets a database of its own: the database name the application
+# resolves (ARTEX_PG_DSN, then ARTEX_PG_*, then the config file) is suffixed
+# with _race (artextest -> artextest_race) because the plain test run leaves
+# rows behind and the db tests are not idempotent across runs (duplicate
 # llm_profiles names). Package TestMains add their own package suffix below it.
 #
 # Packages run serially (-p 1) because their suites share one PostgreSQL
@@ -44,11 +45,18 @@ race_dsn() {
   printf '%s_race%s\n' "$base" "$tail"
 }
 
-if [ -n "${ARTEX_PG_DSN:-}" ]; then
-  if race=$(race_dsn "$ARTEX_PG_DSN"); then
+# Resolve the DSN the application would use. ARTEX_PG_DSN is taken as is;
+# otherwise scripts/pgdsn.go asks the config package for the ARTEX_PG_* or
+# config-file DSN. The _race rebase below stays the only rewriting rule.
+base=${ARTEX_PG_DSN:-}
+if [ -z "${base//[[:space:]]/}" ]; then
+  base=$(go run ./scripts/pgdsn) || base=
+fi
+if [ -n "$base" ]; then
+  if race=$(race_dsn "$base"); then
     export ARTEX_PG_DSN="$race"
   else
-    printf 'note: could not derive a separate database from ARTEX_PG_DSN; the race run uses it as is\n' >&2
+    printf 'note: could not derive a separate database from the configured DSN; the race run uses it as is\n' >&2
   fi
 fi
 
