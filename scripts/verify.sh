@@ -4,7 +4,7 @@
 # Usage:
 #   scripts/verify.sh [--full] [--security] [--go-only] [--web-only] [--keep-going]
 #
-#   --full       also run `go test -race` (the CI package list, on its own database for URL configs) and the web static build
+#   --full       also run `go test -race` (the CI package list, on its own database) and the web static build
 #   --security   run `govulncheck ./...` (requires govulncheck in PATH)
 #   --go-only    run only the Go checks
 #   --web-only   run only the web checks

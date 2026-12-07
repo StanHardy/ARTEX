@@ -1,14 +1,15 @@
 // Command pgdsn prints the PostgreSQL DSN the application resolves for
 // scripts/race-tests.sh: ARTEX_PG_DSN first, then the ARTEX_PG_* components,
-// then the config file. It prints nothing when no database is configured at
-// all, so a caller can tell that from a resolution failure (exit status 1).
+// then the config file. It prints nothing when no database is configured, and
+// exits nonzero when a configured database cannot be resolved.
 //
-// When the DSN leaves the database name implicit (pgx defaults it to the user),
-// the printed URL names it, so the script's _race suffix has something to
-// rewrite.
+// The printed URL names the database pgx actually connects to, so the runner's
+// _race suffix is authoritative: pgx lets ?dbname= and ?database= override the
+// path and defaults an omitted database to the user.
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -29,51 +30,23 @@ func main() {
 	}
 }
 
-// resolve returns the DSN the application would connect with, or "" when no
-// database is configured at all.
+// resolve returns the application's DSN, or "" when no database is configured.
 func resolve() (string, error) {
 	dsn, _, err := config.PostgresDSN()
-	if err != nil {
-		if !databaseConfigured() {
-			return "", nil
-		}
+	switch {
+	case errors.Is(err, config.ErrNoDatabaseConfig):
+		return "", nil
+	case err != nil:
 		return "", err
 	}
 	return explicitDatabase(dsn), nil
 }
 
-// databaseConfigured reports whether any source PostgresDSN consults is set, so
-// its "no database config found" error can be told apart from a real failure.
-func databaseConfigured() bool {
-	if strings.TrimSpace(os.Getenv("ARTEX_PG_DSN")) != "" {
-		return true
-	}
-	for _, key := range [...]string{
-		"ARTEX_PG_HOST", "ARTEX_PG_PORT", "ARTEX_PG_USER",
-		"ARTEX_PG_DBNAME", "ARTEX_PG_SSLMODE",
-	} {
-		if strings.TrimSpace(os.Getenv(key)) != "" {
-			return true
-		}
-	}
-	if os.Getenv("ARTEX_PG_PASSWORD") != "" {
-		return true
-	}
-	c, err := config.Load()
-	if err != nil {
-		return true // the file exists but is broken; surface that error
-	}
-	d := c.Database
-	return strings.TrimSpace(d.DSN) != "" || d.Host != "" || d.DBName != "" || d.User != ""
-}
-
-// explicitDatabase makes the database pgx actually connects to the URL path,
-// so the runner's _race suffix is authoritative. pgx lets ?dbname= and
-// ?database= override the path (and defaults an omitted name to the user), so
-// those are folded in and removed; other parameters are left alone. Non-URL
-// DSNs are returned unchanged.
+// explicitDatabase folds pgx's effective database into the URL path and drops
+// the query aliases that would otherwise override it. Non-URL DSNs are
+// returned unchanged; the runner refuses those rather than share a database.
 func explicitDatabase(dsn string) string {
-	if !strings.Contains(dsn, "://") {
+	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		return dsn
 	}
 	u, err := url.Parse(dsn)
@@ -86,16 +59,14 @@ func explicitDatabase(dsn string) string {
 	}
 	db := cfg.Database
 	if db == "" {
-		// PostgreSQL defaults an omitted database to the user name.
-		db = cfg.User
+		db = cfg.User // PostgreSQL defaults an omitted database to the user
 	}
 	if db == "" {
 		return dsn
 	}
 	q := u.Query()
-	for _, key := range []string{"dbname", "database"} {
-		q.Del(key)
-	}
+	q.Del("dbname")
+	q.Del("database")
 	u.RawQuery = q.Encode()
 	u.Path = "/" + db
 	u.RawPath = ""

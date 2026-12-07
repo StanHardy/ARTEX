@@ -96,9 +96,10 @@ Plan a short maintenance window for either rotation.
   **System → Logs**. The startup snapshot line is here too.
 - `scripts/verify.sh` — reproduces the CI checks locally (gofmt, build, vet, tests,
   web type-check and unit tests, shellcheck, python checks). `--full` adds `-race` on a
-  database of its own (the database named in a URL config, with `_race` appended) and
-  the web static build; `--go-only` / `--web-only` narrow the run. `--full` reads a
-  `config.json` from the repository root for that race database.
+  database of its own (the configured database with `_race` appended; a DSN it
+  cannot rewrite stops the run) and the web static build; `--go-only` / `--web-only`
+  narrow the run. `--full` reads a `config.json` from the repository root for that
+  race database.
 - `./scripts/backup.sh --help` — backup options.
 
 When Postgres is not configured, database-dependent tests skip themselves; that is

@@ -159,6 +159,11 @@ func SkillDir() (string, error) {
 	return d, nil
 }
 
+// ErrNoDatabaseConfig reports that no database source is configured. Callers
+// that can run without a database use it to tell "none" apart from a broken
+// configuration.
+var ErrNoDatabaseConfig = errors.New("no database config found")
+
 // PostgresDSN resolves the connection string with precedence:
 //
 //	env ARTEX_PG_DSN
@@ -193,7 +198,7 @@ func PostgresDSN() (dsn, source string, err error) {
 	if db.Host != "" || db.DBName != "" || db.User != "" {
 		return db.buildDSN(), "config file " + Path() + " (database fields)", nil
 	}
-	return "", "", fmt.Errorf("no database config found: ARTEX_PG_DSN is not set, ARTEX_PG_HOST/USER/PASSWORD/DBNAME are not set, and config file %s provides no database (dsn or host/user/dbname). Create the config file or set the environment variable and retry", Path())
+	return "", "", fmt.Errorf("%w: ARTEX_PG_DSN is not set, ARTEX_PG_HOST/USER/PASSWORD/DBNAME are not set, and config file %s provides no database (dsn or host/user/dbname). Create the config file or set the environment variable and retry", ErrNoDatabaseConfig, Path())
 }
 
 // postgresDSNFromEnv assembles a URL from the component environment variables.

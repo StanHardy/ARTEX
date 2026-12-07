@@ -30,7 +30,7 @@ race_dsn() {
   dsn=${dsn#"${dsn%%[![:space:]]*}"}
   dsn=${dsn%"${dsn##*[![:space:]]}"}
   case "$dsn" in
-    *://*) ;;
+    postgres://* | postgresql://*) ;;
     *) return 1 ;;
   esac
   base=${dsn%%[?#]*}
@@ -50,7 +50,9 @@ race_dsn() {
 # including a URL that names the database in ?dbname= or ?database=. That lookup
 # runs from the repository root, so a root config.json counts for this run;
 # package tests only see a config file through ARTEX_CONFIG. The _race rebase
-# below stays the only rewriting rule.
+# below stays the only rewriting rule; a configured database it cannot rewrite
+# (a libpq key=value DSN, for example) stops the run instead of sharing the
+# plain database.
 if ! base=$(go run ./scripts/pgdsn); then
   printf 'error: could not resolve the configured database; refusing to run the race tests unisolated\n' >&2
   exit 1
@@ -59,7 +61,8 @@ if [ -n "$base" ]; then
   if race=$(race_dsn "$base"); then
     export ARTEX_PG_DSN="$race"
   else
-    printf 'note: could not derive a separate database from the configured DSN; the race run uses it as is\n' >&2
+    printf 'error: cannot derive a separate race database from the configured DSN; refusing to run the race tests unisolated\n' >&2
+    exit 1
   fi
 fi
 
